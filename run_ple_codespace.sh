@@ -39,7 +39,7 @@ ENVEOF
 cd "$PLE_DIR"
 # Temporarily run dev set with personal Gemini API key if MODEL_PROXY_URL is unset
 if [ -z "${MODEL_PROXY_URL:-}" ] && [ -n "${GEMINI_API_KEY:-}" ]; then
-  sed -i 's|model_api: google-cloud/gemini-4-neon|model_api: gemini/gemini-4-neon|' "$HARNESS_DIR/submission.yaml"
+  sed -i 's|model_api: google-cloud/gemini-4-neon|model_api: gemini/gemini-4-hydrogen|' "$HARNESS_DIR/submission.yaml"
 fi
 
 echo "[1/4] Running kit check..."
@@ -49,7 +49,7 @@ echo "[2/4] Running PLE 29 dev tasks (eval/run.py)..."
 uv run python eval/run.py "$HARNESS_DIR" --env-file local.env --trials 1
 
 # Restore official Stage-2 sponsored model_api before committing
-sed -i 's|model_api: gemini/gemini-4-neon|model_api: google-cloud/gemini-4-neon|' "$HARNESS_DIR/submission.yaml"
+sed -i 's|model_api: gemini/gemini-4-hydrogen|model_api: google-cloud/gemini-4-neon|' "$HARNESS_DIR/submission.yaml"
 
 echo "[3/4] Validating artifacts..."
 uv run python -m kit artifacts "$HARNESS_DIR"
