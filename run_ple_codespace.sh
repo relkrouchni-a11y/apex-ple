@@ -1,8 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
 echo "=== APEX-PLE One-Command Codespace Runner ==="
+
+if ! command -v uv >/dev/null 2>&1; then
+  echo "[0/4] Installing uv..."
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+fi
+
+if ! command -v harbor >/dev/null 2>&1; then
+  echo "[0/4] Installing harbor==0.20.0 + websockets..."
+  uv tool install harbor==0.20.0 --with websockets
+fi
+
 if [ -z "${HF_TOKEN:-}" ]; then
   read -rsp "Paste your Hugging Face Read Token (hf_...): " HF_TOKEN
   echo ""
