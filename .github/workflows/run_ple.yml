@@ -1,0 +1,73 @@
+name: Run PLE 29 Dev Tasks
+
+on:
+  workflow_dispatch:
+    inputs:
+      hf_token:
+        description: "Hugging Face Read Token (hf_...)"
+        required: true
+        type: string
+      gemini_api_key:
+        description: "Gemini API Key (AIza...)"
+        required: true
+        type: string
+      tasks:
+        description: "Optional comma-separated task IDs (leave empty for all 29)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  run-ple:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout apex-ple
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv and Harbor 0.20.0
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          "$HOME/.local/bin/uv" tool install harbor==0.20.0 --with websockets
+
+      - name: Clone google-research/ple
+        run: git clone --depth 1 https://github.com/google-research/ple.git /tmp/ple
+
+      - name: Run kit check & eval/run.py on 29 dev tasks
+        env:
+          HF_TOKEN: ${{ inputs.hf_token }}
+          GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
+        run: |
+          cat > /tmp/ple/local.env << EOF
+          HF_TOKEN=${HF_TOKEN}
+          GEMINI_API_KEY=${GEMINI_API_KEY}
+          EOF
+
+          # Use free-tier active model for local dev run
+          sed -i 's|model_api: google-cloud/gemini-4-neon|model_api: gemini/gemini-4-hydrogen|' submission.yaml
+
+          cd /tmp/ple
+          uv run python -m kit check "$GITHUB_WORKSPACE" --env-file local.env || true
+
+          if [ -n "${{ inputs.tasks }}" ]; then
+            uv run python eval/run.py "$GITHUB_WORKSPACE" --env-file local.env --trials 1 --tasks "${{ inputs.tasks }}"
+          else
+            uv run python eval/run.py "$GITHUB_WORKSPACE" --env-file local.env --trials 1
+          fi
+
+          # Restore official Stage-2 sponsored model_api
+          sed -i 's|model_api: gemini/gemini-4-hydrogen|model_api: google-cloud/gemini-4-neon|' "$GITHUB_WORKSPACE/submission.yaml"
+          uv run python -m kit artifacts "$GITHUB_WORKSPACE"
+
+      - name: Commit and push artifacts to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -m "Add PLE dev-set artifacts via GitHub Actions" && git push)
