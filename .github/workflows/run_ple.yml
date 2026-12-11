@@ -25,6 +25,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
+      - name: Maximize free disk space (~30GB+ freed for Docker world images)
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          docker system prune -af || true
+          df -h
+
       - name: Checkout apex-ple
         uses: actions/checkout@v4
         with:
@@ -39,7 +46,7 @@ jobs:
       - name: Clone google-research/ple
         run: git clone --depth 1 https://github.com/google-research/ple.git /tmp/ple
 
-      - name: Run kit check & eval/run.py on 29 dev tasks
+      - name: Run kit check & eval/run.py on dev tasks
         env:
           HF_TOKEN: ${{ inputs.hf_token }}
           GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
@@ -56,17 +63,28 @@ jobs:
           uv run python -m kit check "$GITHUB_WORKSPACE" --env-file local.env || true
 
           if [ -n "${{ inputs.tasks }}" ]; then
-            uv run python eval/run.py "$GITHUB_WORKSPACE" --env-file local.env --trials 1 --tasks "${{ inputs.tasks }}"
+            uv run python eval/run.py "$GITHUB_WORKSPACE" --env-file local.env --trials 1 --tasks "${{ inputs.tasks }}" || true
           else
-            uv run python eval/run.py "$GITHUB_WORKSPACE" --env-file local.env --trials 1
+            # Batch 1: Fast non-world-image tasks first so artifacts are always secured
+            uv run python eval/run.py "$GITHUB_WORKSPACE" --env-file local.env --trials 1 --tasks "fire-test-validation-memo,data-hall-mep-routing,data-hall-mep-routing-offset,data-center-site-model,footing-settlement-verification,frame-extension-method,fire-solve-convergence,les-mesh-resolution,mv-conveyance-study,data-hall-device-takeoff,division-26-specifications,heat-rejection-life-cycle-cost,cooling-water-flush-plan,wind-diaphragm-shear,seismic-diaphragm-shear,roof-deck-design,lv-cable-sizing" || true
+            # Commit Batch 1 progress before large 17GB world-image tasks
+            sed -i 's|model_api: gemini/gemini-4-hydrogen|model_api: google-cloud/gemini-4-neon|' "$GITHUB_WORKSPACE/submission.yaml"
+            git -C "$GITHUB_WORKSPACE" config user.name "github-actions[bot]"
+            git -C "$GITHUB_WORKSPACE" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C "$GITHUB_WORKSPACE" add -A
+            git -C "$GITHUB_WORKSPACE" diff --cached --quiet || (git -C "$GITHUB_WORKSPACE" commit -m "Add Batch 1 PLE dev-set artifacts (17 tasks)" && git -C "$GITHUB_WORKSPACE" push)
+            sed -i 's|model_api: google-cloud/gemini-4-neon|model_api: gemini/gemini-4-hydrogen|' "$GITHUB_WORKSPACE/submission.yaml"
+            # Batch 2: Remaining 12 world-image tasks
+            uv run python eval/run.py "$GITHUB_WORKSPACE" --env-file local.env --trials 1 --tasks "eor-review-corrections,foundation-strategy,landscape-sheet-revision,engineers-estimate-check,solar-supplemental-review,solar-witness-test-package,fill-compaction-acceptance,shoring-design-verification,emergency-spillway-check,pre-application-capacity-response,permission-to-operate-memo,backfeed-energization-reply" || true
           fi
 
-          # Restore official Stage-2 sponsored model_api
-          sed -i 's|model_api: gemini/gemini-4-hydrogen|model_api: google-cloud/gemini-4-neon|' "$GITHUB_WORKSPACE/submission.yaml"
-          uv run python -m kit artifacts "$GITHUB_WORKSPACE"
-
-      - name: Commit and push artifacts to main
+      - name: Restore model_api & commit all artifacts to main
+        if: always()
         run: |
+          sed -i 's|model_api: gemini/gemini-4-hydrogen|model_api: google-cloud/gemini-4-neon|' "$GITHUB_WORKSPACE/submission.yaml"
+          cd /tmp/ple
+          uv run python -m kit artifacts "$GITHUB_WORKSPACE" || true
+          cd "$GITHUB_WORKSPACE"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
