@@ -1,0 +1,175 @@
+name: Run PLE Parallel Shard (v12.0)
+
+on:
+  workflow_dispatch:
+    inputs:
+      shard_name:
+        description: "Unique shard name (allows parallel execution without blocking other shards)"
+        required: true
+        default: "shard-1"
+        type: string
+      nvidia_model:
+        description: "Model ID (default NVIDIA NIM nemotron-120b; use openai-compatible/qwen/qwen3.8-27b with provider=groq)"
+        required: false
+        default: "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b"
+        type: string
+      provider:
+        description: "API provider: nvidia (default) or groq (uses GROQ_API_KEY secret)"
+        required: false
+        default: "nvidia"
+        type: string
+      tasks:
+        description: "Comma-separated task IDs for this shard"
+        required: true
+        type: string
+      attempts:
+        description: "Max attempts per task"
+        required: false
+        default: "1"
+        type: string
+      enable_redteam:
+        description: "1 to enable Amnesic Red-Team pass, 0 to save time/quota"
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ple-parallel-${{ inputs.shard_name }}
+  cancel-in-progress: false
+
+jobs:
+  run-shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout apex-ple
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Maximize free disk space (~40GB+ freed)
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /opt/az /usr/local/share/powershell /usr/local/.ghcup /usr/lib/jvm || true
+          sudo apt-get clean || true
+          docker system prune -af --volumes || true
+          df -h
+
+      - name: Install uv and Harbor 0.20.0
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          "$HOME/.local/bin/uv" tool install harbor==0.20.0 --with websockets
+
+      - name: Clone official google-research/ple runner
+        run: |
+          git clone --depth 1 https://github.com/google-research/ple.git /tmp/ple-runner
+          cd /tmp/ple-runner
+          uv sync
+
+      - name: Run kit check & eval/run.py
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_KEY: ${{ secrets.GROQ_API_KEY }}
+          PROVIDER: ${{ inputs.provider || 'nvidia' }}
+          NVIDIA_MODEL: ${{ inputs.nvidia_model || 'openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b' }}
+          TASK_LIST: ${{ inputs.tasks }}
+          ATTEMPTS: ${{ inputs.attempts || '1' }}
+          ENABLE_REDTEAM: ${{ inputs.enable_redteam || '0' }}
+        run: |
+          set -euo pipefail
+          cd /tmp/ple-runner
+          HF_TOKEN="$(printf '%s' "$HF_TOKEN" | tr -d '[:space:]')"
+          test -n "$HF_TOKEN" || { echo "Missing GitHub Secret: HF_TOKEN"; exit 1; }
+
+          if [ "$PROVIDER" = "groq" ]; then
+            API_KEY="$(printf '%s' "$GROQ_KEY" | tr -d '[:space:]')"
+            BASE_URL="https://api.groq.com/openai/v1"
+            MODEL_ID="$NVIDIA_MODEL"
+            if [ "$MODEL_ID" = "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b" ]; then
+              MODEL_ID="openai-compatible/qwen/qwen3.8-27b"
+            fi
+            test -n "$API_KEY" || { echo "Missing GitHub Secret: GROQ_API_KEY"; exit 1; }
+          else
+            API_KEY="$(printf '%s' "$NVIDIA_KEY" | tr -d '[:space:]')"
+            BASE_URL="https://integrate.api.nvidia.com/v1"
+            MODEL_ID="$NVIDIA_MODEL"
+            test -n "$API_KEY" || { echo "Missing GitHub Secret: NVIDIA_API_KEY"; exit 1; }
+          fi
+
+          sed -i "s|google-cloud/gemini-4-neon|${MODEL_ID}\nmodel_base_url: ${BASE_URL}|g" "${{ github.workspace }}/submission.yaml"
+          sed -i "s|APEX_ENABLE_REDTEAM: \"1\"|APEX_ENABLE_REDTEAM: \"${ENABLE_REDTEAM}\"|g" "${{ github.workspace }}/submission.yaml"
+          umask 077
+          printf "HF_TOKEN=%s\nMODEL_API_KEY=%s\n" "$HF_TOKEN" "$API_KEY" > local.env
+
+          if [ "$PROVIDER" = "groq" ]; then
+            echo "Skipping kit check model probe for provider=groq (Cloudflare 1010 blocks urllib default User-Agent)."
+          else
+            for attempt in 1 2 3; do
+              if uv run python -m kit check "${{ github.workspace }}" --env-file local.env; then
+                break
+              fi
+              echo "kit check attempt ${attempt} failed; retrying in 20s..."
+              sleep 20
+              if [ "$attempt" -eq 3 ]; then exit 1; fi
+            done
+          fi
+
+          uv run python eval/run.py "${{ github.workspace }}" \
+            --env-file local.env \
+            --model-base-url "${BASE_URL}" \
+            --trials 1 \
+            --attempts "${ATTEMPTS}" \
+            --tasks "${TASK_LIST}"
+
+      - name: Upload run results (results.json & logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ple-results-${{ inputs.shard_name }}-${{ github.run_id }}
+          path: |
+            /tmp/ple-runner/runs/*/results.json
+            /tmp/ple-runner/runs/*/export.json
+            /tmp/ple-runner/runs/*/attempt*/harbor.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/serve.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/egress.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/*.txt
+          if-no-files-found: ignore
+
+      - name: Restore model_api & commit verified artifacts (with rebase retry)
+        if: always()
+        env:
+          SHARD: ${{ inputs.shard_name }}
+        run: |
+          cd "${{ github.workspace }}"
+          git checkout -- submission.yaml
+          if [ -d artifacts ] && [ -n "$(ls -A artifacts 2>/dev/null)" ]; then
+            POISONED=$(grep -rlE "rate-limited every one of|You exceeded your current quota" artifacts/*/final_message.md 2>/dev/null || true)
+            if [ -n "$POISONED" ]; then
+              echo "Skipping artifacts commit: rate-limit-poisoned output detected (keeping previous valid artifacts intact):"
+              echo "$POISONED"
+              exit 0
+            fi
+            if (cd /tmp/ple-runner && uv run python -m kit artifacts "${{ github.workspace }}"); then
+              git config user.name "github-actions[bot]"
+              git config user.email "github-actions[bot]@users.noreply.github.com"
+              git add artifacts submission.yaml
+              if ! git diff --staged --quiet; then
+                git commit -m "Update verified PLE dev-set artifacts (${SHARD}, v12.0)"
+                for i in 1 2 3 4 5; do
+                  if git pull --rebase -X ours origin main && git push; then
+                    break
+                  fi
+                  echo "Push attempt ${i} conflicted; retrying in 10s..."
+                  git rebase --abort || true
+                  sleep 10
+                done
+              fi
+            else
+              echo "Skipping artifacts commit: kit artifacts reported unusable/empty artifacts."
+            fi
+          fi

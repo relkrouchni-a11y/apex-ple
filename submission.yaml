@@ -7,10 +7,13 @@ install: >-
   && cd /opt/harness/hermes
   && UV_PROJECT_ENVIRONMENT=/opt/harness/venv UV_COMPILE_BYTECODE=1
   uv sync --locked --no-dev --extra anthropic --extra mcp --python 3.14
+  && (mkdir -p /opt/harness/data && curl -fsSL https://raw.githubusercontent.com/ambaker1/aisc-csv/main/aisc-shapes-database-v16.0.csv -o /opt/harness/data/aisc-shapes.csv || true)
   && /opt/harness/venv/bin/python {src}/thinking_patch.py /opt/harness/hermes
   && /opt/harness/venv/bin/python -m compileall -q -j 0 /opt/harness/hermes
 serve: /opt/harness/venv/bin/python {src}/serve.py
 env:
   REASONING_EFFORT: "high"
-  MAX_OUTPUT_TOKENS: "32000"
+  MAX_OUTPUT_TOKENS: "65536"
   APEX_MAX_REPAIR_ROUNDS: "2"
+  APEX_MAX_RATE_RETRIES: "3"
+  APEX_ENABLE_REDTEAM: "1"

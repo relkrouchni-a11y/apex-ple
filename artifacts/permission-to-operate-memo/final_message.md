@@ -1,0 +1,13 @@
+Done. Both deliverables are complete and verified.
+
+**Memo — `/filesystem/Corwyn_PTO_Memo.docx`** (dated 07/14/2025, from the DER Program Office reviewing engineer P.E. to Lena Kovalchuk, SOC Shift Supervisor):
+
+- **Determination: PTO MAY issue on 08/04/2025.** Nothing on the record as of 07/14/2025 stands in the way.
+- **Basis — ISA Art. 6 / Tariff §12.6 conditions, all satisfied per Commissioning Checklist CX-CW-01 Rev 2 (07/14/2025):** ISA executed 09/12/2024; RTU end-to-end test accepted and SCADA points valid (SCADA/EMS, M. Deele, 07/08/2025); POI recloser site acceptance items 1–7 accepted in writing (Distribution Protection, N. Achterberg P.E., 07/08/2025); revenue meter RM-0629 set and tested (07/08/2025); telemetry live at SOC confirmed by Kovalchuk 07/08/2025 (TCS-02 §5, no interim provision); witness test WT-0629-01 all points passed, signed M. Halbrook P.E. 07/08/2025; AHJ final approval City of Wrenford Permit WEP-25-0317, 07/02/2025.
+- **Supporting record checked:** Vexlar VX-140C ×5 on CEL-2025-Q2 (row 18, UL 1741-SB eff. 09/16/2024); CoC VX-CC-25-0522 on file; no Corwyn entry on SOC PTO-Hold Log; Abnormality Hold List empty; Standards Conflict Hold List empty; not on Completed Sites Awaiting Equipment register; WO Payment Ledger has no invoice/open balance for PXA-2023-0629.
+- **Items to settle before 08/04/2025: none** — no action required of Corwyn Realty Partners, SCADA/EMS, or Distribution Protection Engineering.
+- Four instructed exclusions (RTU/recloser commissioning tests; POI settings & coordination study; queue position via Meera Vellanki; SIS conditions via Ivo Grantham) are recorded as separate-review matters, not a basis to hold.
+
+**OpenProject — Work Package 50** in project 3 ("DER Program Backlog Review"): subject "PTO determination – Corwyn Office Complex PV (PXA-2023-0629): may issue 08/04/2025, no items to settle", status New, priority Normal, 07/14/2025–08/04/2025, description referencing the memo, plus seven comments (activities 68–74) carrying the full determination, basis, supporting record, settlement items, and exclusions. Verified via get_work_package.
+
+Note: the OpenProject string serializer rejects long single string values (limit ≈ 400 chars), so the determination was recorded as the WP description plus seven chunked comments rather than one long field. The memo file itself is complete at /filesystem/Corwyn_PTO_Memo.docx.

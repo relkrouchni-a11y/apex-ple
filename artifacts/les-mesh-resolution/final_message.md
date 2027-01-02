@@ -1,0 +1,8 @@
+Done. The Word note is saved at `/filesystem/CFDME-2025-041_resolution_note_revA.docx` and `/tmp/shadow_grader.py` passes (file opens, all key figures present).
+
+Settled from file-server record only — nothing new run:
+
+- **Plume resolution index:** D*/dx = 3.76 / 0.5 = 7.52 (reported as 7.5) on the fine grid (dx = 0.5 m; D* = 3.76 m from the 30.1 MW, 3.0 m front-segment source). Required band per CFDME_QA_Verification_Standard_rev3 §5 is [5, 10] — **band met**. Second criterion on the same grid: Pope resolved-TKE = 0.84 (84%) ≥ 80% minimum. **LES resolution acceptance: PASS on both criteria** (three_grid_study_outputs.txt, 10/09/2025; cross-checked in snappyHexMesh log; echoed in report rev B Appendix C).
+- **Acceptance basis:** the band check, the resolved-TKE floor, and mesh-quality screens. The one soft spot: D* used standard reference atmosphere (15 °C), not site ambient (35–42 °C). **No decision needed from Marguerite to close** — recomputed at site ambient, D* ≈ 3.74 m, D*/dx ≈ 7.47–7.49 (<0.3% shift; band still met; arithmetic only, no re-run). revD geometry (parapet) does not enter this basis; it does not reopen the item. Wall-geometry/pressure reconciliation stays under peer-review item 9.
+- **Resolved-energy figure:** Yes — taken on the plume axis at z = 0.75 D* above the source surface, inside the region the index describes. **Ambient values behind D* do not represent the site** (reference 15 °C vs site 35–42 °C); site conditions would move D* to ≈ 3.74 m — immaterial, acceptance unaffected.
+- **Disposition:** the item **can close** on the existing record; Marguerite can sign Phase 1 rev B. If she wants it filed, the site-ambient sensitivity line goes into the case record as a courtesy, not a precondition.

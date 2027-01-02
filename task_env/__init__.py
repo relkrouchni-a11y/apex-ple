@@ -102,6 +102,76 @@ def _upload(path: str, data: bytes) -> None:
       raise OSError(done.get("error"))
 
 
+def _truncate_stdout(
+    output: str, max_bytes: int = 8192, head_lines: int = 80, tail_lines: int = 50
+) -> str:
+  """Caps large bash stdout sent to the LLM while preserving head + tail context."""
+  raw_bytes = len(output.encode("utf-8", "replace"))
+  if raw_bytes <= max_bytes:
+    return output
+  lines = output.splitlines()
+  if len(lines) <= head_lines + tail_lines:
+    half = max_bytes // 2
+    head = output[:half]
+    tail = output[-half:]
+    return (
+        f"{head}\n\n[APEX STDOUT FIREWALL: {raw_bytes} bytes truncated; "
+        f"showing head+tail. Redirect to /tmp/last_cmd.log to inspect full output.]\n\n{tail}"
+    )
+  omitted = len(lines) - head_lines - tail_lines
+  return (
+      "\n".join(lines[:head_lines])
+      + f"\n\n[APEX STDOUT FIREWALL: {omitted} lines / {raw_bytes} bytes omitted; "
+      f"showing first {head_lines} + last {tail_lines} lines. Redirect to /tmp/last_cmd.log to inspect full output.]\n\n"
+      + "\n".join(lines[-tail_lines:])
+  )
+
+
+_SEEN_LINES: dict[str, None] = {}
+_SEEN_MAX = 4000
+
+
+def _dedup_stdout(output: str, min_line_len: int = 56) -> str:
+  """Cross-output exact-line deduplication (arXiv:2611.12122v1 Sec 4.2.1).
+
+  Collapses repeated long boilerplate/log lines seen in earlier tool outputs
+  without mutating cached history. Leaves short code lines intact.
+  """
+  if len(output) <= 2048:
+    return output
+  import hashlib
+  out_lines: list[str] = []
+  dups = 0
+  for line in output.splitlines():
+    stripped = line.strip()
+    if len(stripped) >= min_line_len:
+      h = hashlib.blake2b(stripped.encode("utf-8", "replace"), digest_size=8).hexdigest()
+      if h in _SEEN_LINES:
+        dups += 1
+        continue
+      _SEEN_LINES[h] = None
+      if len(_SEEN_LINES) > _SEEN_MAX:
+        _SEEN_LINES.pop(next(iter(_SEEN_LINES)))
+    out_lines.append(line)
+  if dups < 3:
+    return output
+  return "\n".join(out_lines) + f"\n[APEX DEDUP: {dups} repeated line(s) from earlier outputs omitted]"
+
+
+def _is_direct_read_cmd(command: str) -> bool:
+  """Detects direct file reads even after Hermes's `source ...; export ...` preamble."""
+  for raw in (command or "").splitlines():
+    ln = raw.strip()
+    if not ln or ln.startswith(("#", "source /tmp/hermes-snap-", "export ", "set ", "cd ")):
+      continue
+    return any(ln.startswith(p) for p in ("cat ", "sed -n", "nl ", "head ", "tail "))
+  return False
+
+
+def _run_truncate_disabled() -> bool:
+  return os.environ.get("APEX_DISABLE_STDOUT_FIREWALL", "0").lower() in ("1", "true", "yes")
+
+
 def _run(
     command: str, stdin: bytes | None, timeout: int, login: bool
 ) -> tuple[str, int]:
@@ -170,6 +240,9 @@ def _run(
       _post(
           "exec", {"command": f"rm -f {out} {inp} {src}", "timeout_sec": 30}, 90
       )
+    if not _run_truncate_disabled():
+      is_direct_read = _is_direct_read_cmd(command)
+      output = _truncate_stdout(output if is_direct_read else _dedup_stdout(output))
     return output, int(result.get("exit_code", 1))
   # a relay failure goes back to the model as the command's output
   except Exception as exc:  # pylint: disable=broad-exception-caught

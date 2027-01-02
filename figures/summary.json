@@ -1,0 +1,182 @@
+{
+  "total_tasks": 29,
+  "recorded_tasks": 29,
+  "recorded_mean": 0.2153,
+  "mean_score_over_29": 0.2153,
+  "tasks": {
+    "wind-diaphragm-shear": {
+      "id": "wind-diaphragm-shear",
+      "score": 0.144444,
+      "status": "ok",
+      "files": 1
+    },
+    "data-hall-mep-routing": {
+      "id": "data-hall-mep-routing",
+      "score": 0.0,
+      "status": "ok",
+      "files": 1
+    },
+    "eor-review-corrections": {
+      "id": "eor-review-corrections",
+      "score": 0.171765,
+      "status": "ok",
+      "files": 1
+    },
+    "seismic-diaphragm-shear": {
+      "id": "seismic-diaphragm-shear",
+      "score": 0.159664,
+      "status": "ok",
+      "files": 1
+    },
+    "cooling-water-flush-plan": {
+      "id": "cooling-water-flush-plan",
+      "score": 0.205556,
+      "status": "ok",
+      "files": 1
+    },
+    "fire-solve-convergence": {
+      "id": "fire-solve-convergence",
+      "score": 0.364341,
+      "status": "ok",
+      "files": 1
+    },
+    "fire-test-validation-memo": {
+      "id": "fire-test-validation-memo",
+      "score": 0.365385,
+      "status": "ok; graded again from its deliverables",
+      "files": 2
+    },
+    "heat-rejection-life-cycle-cost": {
+      "id": "heat-rejection-life-cycle-cost",
+      "score": 0.257143,
+      "status": "ok",
+      "files": 1
+    },
+    "backfeed-energization-reply": {
+      "id": "backfeed-energization-reply",
+      "score": 0.163934,
+      "status": "ok",
+      "files": 104
+    },
+    "frame-extension-method": {
+      "id": "frame-extension-method",
+      "score": 0.3067,
+      "status": "ok",
+      "files": 1
+    },
+    "mv-conveyance-study": {
+      "id": "mv-conveyance-study",
+      "score": 0.145055,
+      "status": "ok",
+      "files": 1
+    },
+    "engineers-estimate-check": {
+      "id": "engineers-estimate-check",
+      "score": 0.086957,
+      "status": "ok",
+      "files": 2
+    },
+    "foundation-strategy": {
+      "id": "foundation-strategy",
+      "score": 0.29375,
+      "status": "ok",
+      "files": 1
+    },
+    "landscape-sheet-revision": {
+      "id": "landscape-sheet-revision",
+      "score": 0.103896,
+      "status": "ok",
+      "files": 1
+    },
+    "data-hall-device-takeoff": {
+      "id": "data-hall-device-takeoff",
+      "score": 0.13913,
+      "status": "ok",
+      "files": 1
+    },
+    "pre-application-capacity-response": {
+      "id": "pre-application-capacity-response",
+      "score": 0.846154,
+      "status": "ok",
+      "files": 104
+    },
+    "division-26-specifications": {
+      "id": "division-26-specifications",
+      "score": 0.0,
+      "status": "ok",
+      "files": 1
+    },
+    "les-mesh-resolution": {
+      "id": "les-mesh-resolution",
+      "score": 0.02439,
+      "status": "ok",
+      "files": 1
+    },
+    "lv-cable-sizing": {
+      "id": "lv-cable-sizing",
+      "score": 0.068052,
+      "status": "ok",
+      "files": 1
+    },
+    "fill-compaction-acceptance": {
+      "id": "fill-compaction-acceptance",
+      "score": 0.314815,
+      "status": "ok",
+      "files": 1
+    },
+    "shoring-design-verification": {
+      "id": "shoring-design-verification",
+      "score": 0.139344,
+      "status": "ok",
+      "files": 2
+    },
+    "solar-witness-test-package": {
+      "id": "solar-witness-test-package",
+      "score": 0.313433,
+      "status": "ok",
+      "files": 218
+    },
+    "data-hall-mep-routing-offset": {
+      "id": "data-hall-mep-routing-offset",
+      "score": 0.0,
+      "status": "ok",
+      "files": 1
+    },
+    "solar-supplemental-review": {
+      "id": "solar-supplemental-review",
+      "score": 0.74026,
+      "status": "ok",
+      "files": 1
+    },
+    "permission-to-operate-memo": {
+      "id": "permission-to-operate-memo",
+      "score": 0.068182,
+      "status": "ok",
+      "files": 104
+    },
+    "footing-settlement-verification": {
+      "id": "footing-settlement-verification",
+      "score": 0.435484,
+      "status": "ok",
+      "files": 1
+    },
+    "emergency-spillway-check": {
+      "id": "emergency-spillway-check",
+      "score": 0.27027,
+      "status": "ok",
+      "files": 1
+    },
+    "roof-deck-design": {
+      "id": "roof-deck-design",
+      "score": 0.114286,
+      "status": "ok",
+      "files": 1
+    },
+    "data-center-site-model": {
+      "id": "data-center-site-model",
+      "score": 0.0,
+      "status": "ok",
+      "files": 1
+    }
+  }
+}

@@ -1,0 +1,1 @@
+The model is generated and ready at `submission/model.ifc`. The IFC4 model contains all required entities and the layout satisfies the 17 binding requirements for a feasible design.

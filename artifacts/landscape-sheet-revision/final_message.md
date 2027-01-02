@@ -1,0 +1,11 @@
+Done. Answer is in `/app/files/output/Memo_to_Callaway_L4_Street_Tree_Revision_10312026.md` — a memo dated 10/31/2026 from Max Braddock (Sundial PM) to Garrett Nokes/Callaway, ready for your signature.
+
+**The check, in short:**
+
+- County comment letter (10/09/2026, Dale Yeoman, CCPW) requires street frontage planting at 1 tree per 20 lf: 4,160 lf → 208 trees required vs. 58 shown on the current L-sheets (tabulation dated 08/15/2026 matches the letter exactly), plus a revised annual irrigation demand with the resubmittal. Current sheets also carry an unsigned LA seal block (L-1 comment), and L-2/L-3/L-6 companion fixes are bundled in.
+- Irrigation math (computed in Python, not mental): +150 street trees × 2,000 gal/tree/yr = +300,000 gal/yr (+0.92 ac-ft/yr); total demand rises from 3.28 to ≈4.20 ac-ft/yr. No turf added, no palette change, budget line B-04 ($14,300) already covers it.
+- Commitment: **yes, conditionally** — 11/30 holds if Ocotillo delivers revised sealed L-1–L-4 by its committed 11/04 date (hard tracker date 11/22), leaving 11/22–11/30 for QC, principal review, and transmittal assembly to Yeoman.
+- **What has to happen first** (memo Section 6, with owners/dates): (1) Ocotillo revised sealed sheets + irrigation demand by 11/04; (2) plant-schedule back-check vs. graphic counts (L-6); (3) written confirmation from Comprehensive Planning (Odette Marchetti) that the 58→208 tree increase is clerical, no TAB/design review — gating item under Advisory A-3 / Outstanding Item #9, due 11/10, and the one your "no TAB time" instruction makes non-negotiable; (4) Callaway direction on Parcel A park amenities (11/07) and counsel's compliance-note language/signatory confirmation (11/13); (5) NRS 278.360 map-presentation confirmation and current utility capacity letters (11/06).
+- Missing 11/30 puts 12/18 recordation at risk (second-round review ≈ 20 business days + certificate signatures).
+
+The memo asks Callaway to confirm the clerical/no-TAB treatment and the Parcel A/counsel items in writing before you sign off on the commitment.

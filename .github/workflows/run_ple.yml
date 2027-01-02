@@ -1,116 +1,214 @@
-name: Run PLE Dev Tasks (v5.0)
+name: Run PLE Dev Tasks (v12.0)
 
 on:
   workflow_dispatch:
     inputs:
-      hf_token:
-        description: "Hugging Face Read Token (hf_...)"
-        required: true
-        type: string
       provider_mode:
-        description: "nvidia_test (--no-export) or gemini_official (exports artifacts/)"
+        description: "nvidia_test or gemini_official (both export verified artifacts/)"
         required: true
         default: "nvidia_test"
         type: choice
         options:
           - nvidia_test
           - gemini_official
-      nvidia_api_key:
-        description: "NVIDIA NIM API Key (nvapi-... for nvidia_test)"
-        required: false
-        default: ""
-        type: string
       nvidia_model:
         description: "NVIDIA NIM model ID (for nvidia_test)"
         required: false
-        default: "openai-compatible/moonshotai/kimi-k3.1-pro"
+        default: "openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b"
         type: string
-      gemini_api_key:
-        description: "Gemini API Key (for gemini_official)"
+      gemini_model:
+        description: "Gemini/Gemma model ID for gemini_official (default: gemini/gemini-helium)"
         required: false
-        default: ""
+        default: "gemini/gemini-helium"
         type: string
       tasks:
-        description: "Comma-separated task IDs (e.g. engineers-estimate-check,roof-deck-design) or empty for batch1"
-        required: false
-        default: "engineers-estimate-check,footing-settlement-verification,lv-cable-sizing"
+        description: "Comma-separated task IDs, or 'auto' for next 3 missing tasks"
+        required: true
+        default: "auto"
         type: string
       attempts:
         description: "Max attempts per task (use 1 to avoid burning rate limits)"
         required: false
         default: "1"
         type: string
+      enable_redteam:
+        description: "1 to enable Amnesic Red-Team pass, 0 to save API quota during dev runs"
+        required: false
+        default: "0"
+        type: string
 
 permissions:
   contents: write
+  actions: write
+
+concurrency:
+  group: ple-eval-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   run-ple:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Maximize free disk space (~30GB+ freed)
-        run: |
-          df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
-          docker system prune -af || true
-          df -h
-
       - name: Checkout apex-ple
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      - name: Resolve task batch (auto-skip if 29/29 complete)
+        id: batch
+        env:
+          RAW_TASKS: ${{ inputs.tasks || 'auto' }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, ".")
+          import apex
+          raw = (os.environ.get("RAW_TASKS") or "auto").strip()
+          if raw == "auto":
+              done = apex._completed_tasks(apex._load_manifest())
+              missing = [t for t in apex.DEV_TASKS_29 if t not in done]
+              selected = missing[:3]
+              print(f"Auto-selected ({len(done)}/29 done): {selected}")
+              task_list = ",".join(selected)
+          else:
+              task_list = raw
+          skip = "true" if not task_list else "false"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"tasks={task_list}\n")
+              fh.write(f"skip={skip}\n")
+          PY
+
+      - name: Maximize free disk space (~40GB+ freed)
+        if: steps.batch.outputs.skip != 'true'
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /opt/az /usr/local/share/powershell /usr/local/.ghcup /usr/lib/jvm || true
+          sudo apt-get clean || true
+          docker system prune -af --volumes || true
+          df -h
+
       - name: Install uv and Harbor 0.20.0
+        if: steps.batch.outputs.skip != 'true'
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           "$HOME/.local/bin/uv" tool install harbor==0.20.0 --with websockets
 
       - name: Clone official google-research/ple runner
+        if: steps.batch.outputs.skip != 'true'
         run: |
           git clone --depth 1 https://github.com/google-research/ple.git /tmp/ple-runner
           cd /tmp/ple-runner
           uv sync
 
       - name: Run kit check & eval/run.py
+        if: steps.batch.outputs.skip != 'true'
         env:
-          HF_TOKEN: ${{ inputs.hf_token }}
-          PROVIDER_MODE: ${{ inputs.provider_mode }}
-          NVIDIA_KEY: ${{ inputs.nvidia_api_key }}
-          NVIDIA_MODEL: ${{ inputs.nvidia_model }}
-          GEMINI_KEY: ${{ inputs.gemini_api_key }}
-          TASK_LIST: ${{ inputs.tasks }}
-          ATTEMPTS: ${{ inputs.attempts }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          NVIDIA_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PROVIDER_MODE: ${{ inputs.provider_mode || 'nvidia_test' }}
+          NVIDIA_MODEL: ${{ inputs.nvidia_model || 'openai-compatible/nvidia/nemotron-3.5-super-vl-120b-a12b' }}
+          GEMINI_MODEL: ${{ inputs.gemini_model || 'gemini/gemma-4-26b-a4b-it' }}
+          TASK_LIST: ${{ steps.batch.outputs.tasks }}
+          ATTEMPTS: ${{ inputs.attempts || '1' }}
+          ENABLE_REDTEAM: ${{ inputs.enable_redteam || '0' }}
         run: |
+          set -euo pipefail
           cd /tmp/ple-runner
-          cp -r "${{ github.workspace }}" /tmp/apex-entry
-          rm -rf /tmp/apex-entry/.git
+          HF_TOKEN="$(printf '%s' "$HF_TOKEN" | tr -d '[:space:]')"
+          NVIDIA_KEY="$(printf '%s' "$NVIDIA_KEY" | tr -d '[:space:]')"
+          GEMINI_KEY="$(printf '%s' "$GEMINI_KEY" | tr -d '[:space:]')"
+          test -n "$HF_TOKEN" || { echo "Missing GitHub Secret: HF_TOKEN"; exit 1; }
+
+          kit_check_retry() {
+            local target="$1"
+            for attempt in 1 2 3; do
+              if uv run python -m kit check "$target" --env-file local.env; then
+                return 0
+              fi
+              echo "kit check attempt ${attempt} failed; retrying in 20s..."
+              sleep 20
+            done
+            return 1
+          }
 
           if [ "$PROVIDER_MODE" = "nvidia_test" ]; then
-            test -n "$NVIDIA_KEY" || { echo "Missing nvidia_api_key"; exit 1; }
-            sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}\nmodel_base_url: https://integrate.api.nvidia.com/v1|g" /tmp/apex-entry/submission.yaml
+            test -n "$NVIDIA_KEY" || { echo "Missing GitHub Secret: NVIDIA_API_KEY"; exit 1; }
+            sed -i "s|google-cloud/gemini-4-neon|${NVIDIA_MODEL}\nmodel_base_url: https://integrate.api.nvidia.com/v1|g" "${{ github.workspace }}/submission.yaml"
+            sed -i "s|APEX_ENABLE_REDTEAM: \"1\"|APEX_ENABLE_REDTEAM: \"${ENABLE_REDTEAM}\"|g" "${{ github.workspace }}/submission.yaml"
+            umask 077
             printf "HF_TOKEN=%s\nMODEL_API_KEY=%s\n" "$HF_TOKEN" "$NVIDIA_KEY" > local.env
-            uv run python -m kit check /tmp/apex-entry
-            uv run python eval/run.py /tmp/apex-entry --env-file local.env --model-base-url https://integrate.api.nvidia.com/v1 --trials 1 --attempts "${ATTEMPTS}" --no-export --tasks "${TASK_LIST}"
+            kit_check_retry "${{ github.workspace }}"
+            uv run python eval/run.py "${{ github.workspace }}" \
+              --env-file local.env \
+              --model-base-url https://integrate.api.nvidia.com/v1 \
+              --trials 1 \
+              --attempts "${ATTEMPTS}" \
+              --tasks "${TASK_LIST}"
           else
-            test -n "$GEMINI_KEY" || { echo "Missing gemini_api_key"; exit 1; }
-            sed -i 's|google-cloud/gemini-4-neon|gemini/gemini-4-hydrogen|g' /tmp/apex-entry/submission.yaml
+            test -n "$GEMINI_KEY" || { echo "Missing GitHub Secret: GEMINI_API_KEY"; exit 1; }
+            sed -i "s|google-cloud/gemini-4-neon|${GEMINI_MODEL}|g" "${{ github.workspace }}/submission.yaml"
+            sed -i "s|APEX_ENABLE_REDTEAM: \"1\"|APEX_ENABLE_REDTEAM: \"${ENABLE_REDTEAM}\"|g" "${{ github.workspace }}/submission.yaml"
+            umask 077
             printf "HF_TOKEN=%s\nGEMINI_API_KEY=%s\n" "$HF_TOKEN" "$GEMINI_KEY" > local.env
-            uv run python -m kit check /tmp/apex-entry
-            uv run python eval/run.py /tmp/apex-entry --env-file local.env --trials 1 --attempts "${ATTEMPTS}" --tasks "${TASK_LIST}"
-            mkdir -p "${{ github.workspace }}/artifacts"
-            cp -r /tmp/apex-entry/artifacts/* "${{ github.workspace }}/artifacts/" || true
+            kit_check_retry "${{ github.workspace }}"
+            uv run python eval/run.py "${{ github.workspace }}" \
+              --env-file local.env \
+              --trials 1 \
+              --attempts "${ATTEMPTS}" \
+              --tasks "${TASK_LIST}"
           fi
 
-      - name: Restore model_api & commit artifacts (gemini_official only)
-        if: always() && inputs.provider_mode == 'gemini_official'
+      - name: Upload run results (results.json & logs)
+        if: always() && steps.batch.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ple-results-${{ inputs.provider_mode || 'nvidia_test' }}-${{ github.run_id }}
+          path: |
+            /tmp/ple-runner/runs/*/results.json
+            /tmp/ple-runner/runs/*/export.json
+            /tmp/ple-runner/runs/*/attempt*/harbor.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/serve.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/egress.log
+            /tmp/ple-runner/runs/*/attempt*/jobs/dev/*/agent/*.txt
+          if-no-files-found: ignore
+
+      - name: Restore model_api & commit verified artifacts
+        if: always() && steps.batch.outputs.skip != 'true'
         run: |
           cd "${{ github.workspace }}"
-          sed -i 's|gemini/gemini-4-hydrogen|google-cloud/gemini-4-neon|g' submission.yaml
+          git checkout -- submission.yaml
           if [ -d artifacts ] && [ -n "$(ls -A artifacts 2>/dev/null)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add artifacts submission.yaml
-            git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v5.0)" && git push)
+            POISONED=$(grep -rlE "rate-limited every one of|You exceeded your current quota" artifacts/*/final_message.md 2>/dev/null || true)
+            if [ -n "$POISONED" ]; then
+              echo "Skipping artifacts commit: rate-limit-poisoned output detected (keeping previous valid artifacts intact):"
+              echo "$POISONED"
+              exit 0
+            fi
+            if (cd /tmp/ple-runner && uv run python -m kit artifacts "${{ github.workspace }}"); then
+              git config user.name "github-actions[bot]"
+              git config user.email "github-actions[bot]@users.noreply.github.com"
+              git add artifacts submission.yaml
+              git diff --staged --quiet || (git commit -m "Update verified PLE dev-set artifacts (v12.0)" && git pull --rebase origin main && git push)
+            else
+              echo "Skipping artifacts commit: kit artifacts reported unusable/empty artifacts."
+            fi
+          fi
+
+      - name: Auto-chain next batch (until 29/29 complete)
+        if: success() && steps.batch.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "${{ github.workspace }}"
+          REMAINING=$(python3 -c 'import sys; sys.path.insert(0, "."); import apex; d=apex._completed_tasks(apex._load_manifest()); print(len([t for t in apex.DEV_TASKS_29 if t not in d]))')
+          echo "Remaining missing dev tasks: ${REMAINING}"
+          if [ "${REMAINING}" -gt 0 ]; then
+            gh workflow run run_ple.yml --ref main \
+              -f provider_mode="${{ inputs.provider_mode || 'nvidia_test' }}" \
+              -f tasks=auto \
+              -f attempts="${{ inputs.attempts || '1' }}" \
+              -f enable_redteam="${{ inputs.enable_redteam || '0' }}" || true
           fi
